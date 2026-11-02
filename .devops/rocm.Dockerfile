@@ -54,7 +54,8 @@ RUN apt-get update \
     git \
     libssl-dev \
     curl \
-    libgomp1
+    libgomp1 \
+    libhwloc-dev
 
 WORKDIR /app
 
@@ -65,11 +66,12 @@ COPY --from=web /app/ui/apps/chat/dist ui/apps/chat/dist
 RUN HIPCXX="$(hipconfig -l)/clang" HIP_PATH="$(hipconfig -R)" \
     cmake -S . -B build \
         -DGGML_HIP=ON \
-        -DAMDGPU_TARGETS="$ROCM_DOCKER_ARCH" \
 	-DGGML_RPC=ON \
+        -DAMDGPU_TARGETS="$ROCM_DOCKER_ARCH" \
         -DGGML_BACKEND_DL=ON -DGGML_CPU_ALL_VARIANTS=ON \
+	-DLLAMA_BUILD_SERVER=ON -DLLAMA_BUILD_TOOLS=ON \
         -DCMAKE_BUILD_TYPE=Release -DLLAMA_BUILD_TESTS=OFF \
-    && cmake --build build --config Release -j$(nproc)
+    && cmake --build build --config Release --target llama-server ggml-rpc-server llama-cli -j$(nproc) 
 
 RUN mkdir -p /app/lib \
     && find build -name "*.so*" -exec cp -P {} /app/lib \;
@@ -114,6 +116,7 @@ FROM base AS full
 
 COPY --from=build /app/full /app
 
+
 WORKDIR /app
 
 RUN apt-get update \
@@ -135,11 +138,10 @@ ENTRYPOINT ["/app/tools.sh"]
 ### Light, CLI only
 FROM base AS light
 
-#COPY --from=build /app/full/llama /app/full/llama-cli /app/full/llama-completion /app/
 COPY --from=build \
   /app/full/llama \
   /app/full/llama-server \
-  /app/full/llama-rpc-server \
+  /app/full/ggml-rpc-server \
   /app/
 
 WORKDIR /app
@@ -152,7 +154,7 @@ FROM base AS server
 ENV LLAMA_ARG_HOST=0.0.0.0
 ENV LLAMA_ARG_PORT=8080
 
-COPY --from=build /app/full/llama /app/full/llama-server /app/
+COPY --from=build /app/full/llama /app/full/llama-server /app/full/ggml-rpc-server /app/
 
 WORKDIR /app
 
