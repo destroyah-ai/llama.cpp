@@ -1,0 +1,24 @@
+#!/bin/sh
+
+ROCM_ARCH="gfx1151"
+IMAGE="localhost/llama.cpp:server-rocm-rpc"
+ARCHIVE="llama-server-rocm-rpc.tar"
+
+# backup existing image:
+podman tag localhost/llama.cpp:server-rocm-rpc localhost/llama.cpp:server-rocm-rpc-backup
+
+podman build --no-cache \
+        --build-arg "ROCM_DOCKER_ARCH=${ROCM_ARCH}" \
+        -f .devops/rocm.rpc.Dockerfile \
+        --target server \
+        -t "${IMAGE}" \
+        .
+
+echo "Saving image..."
+
+rm -f ${ARCHIVE}
+podman save \
+        -o "${ARCHIVE}" \
+        "${IMAGE}"
+
+echo "LOAD ON OTHER MACHINES WITH: podman load -i ${ARCHIVE}"
